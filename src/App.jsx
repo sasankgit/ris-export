@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { version } from '../package.json'
 import './App.css'
 
 const FORMATS = '.ris,.bib,.bibtex,.nbib,.csv,.tsv,.txt'
@@ -196,7 +197,9 @@ function App() {
       try {
         payload = await response.json()
       } catch {
-        throw new Error(response.status === 413 ? 'The hosting service rejected this upload as too large.' : serverUnavailable)
+        if (response.status === 413) throw new Error('The hosting service rejected this upload as too large.')
+        const reply = response.headers.get('content-type')?.includes('text/html') ? 'a web page' : 'an unexpected response'
+        throw new Error(serverUnavailable + ' The upload endpoint returned ' + reply + ' (HTTP ' + response.status + ').')
       }
       if (!response.ok) throw new Error(payload.error || 'The batch could not be created.')
       if (result) discardResult(result.id)
@@ -217,7 +220,10 @@ function App() {
     <>
       <header className="topbar">
         <div className="shell nav">
-          <a href="/" className="wordmark"><span className="brand-icon"><Glyph name="stack" /></span> Reference Intake</a>
+          <div className="nav-brand">
+            <a href="/" className="wordmark"><span className="brand-icon"><Glyph name="stack" /></span> Reference Intake</a>
+            <span className="app-version" aria-label={'App version ' + version}>v{version}</span>
+          </div>
           <a className="guide-link" href={SUPPORT} target="_blank" rel="noreferrer">Covidence import guide <span aria-hidden="true">↗</span></a>
         </div>
       </header>

@@ -1,7 +1,9 @@
 .shell { width: min(1120px, calc(100% - 72px)); margin-inline: auto; }
 .topbar { border-bottom: 1px solid var(--line); background: #fbfaf3; }
 .nav { height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.nav-brand { display: flex; align-items: center; gap: 10px; }
 .wordmark { display: inline-flex; align-items: center; gap: 11px; text-decoration: none; font-weight: 680; letter-spacing: -.025em; white-space: nowrap; }
+.app-version { background: #edf2e4; border: 1px solid #d9e1ce; border-radius: 4px; color: var(--green); font: 600 .72rem/1.15 ui-monospace, Consolas, monospace; padding: 4px 5px; white-space: nowrap; }
 .brand-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; color: #eef3df; background: var(--green); }
 .guide-link { text-decoration: none; color: var(--green); font-weight: 600; font-size: .84rem; }
 .guide-link span { margin-left: 4px; }
@@ -116,7 +118,9 @@ td { text-align: right; }
 }
 @media (max-width: 660px) {
   .shell { width: calc(100% - 32px); }
-  .nav { height: 58px; }
+  .nav { height: 58px; gap: 8px; }
+  .nav-brand { gap: 6px; }
+  .wordmark { gap: 6px; font-size: .91rem; }
   .guide-link { font-size: .73rem; text-align: right; }
   .intro { min-height: 0; margin-top: 21px; }
   .intro-inner { padding: 26px 22px 25px; }

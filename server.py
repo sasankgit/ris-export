@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 from zipfile import ZIP_DEFLATED, ZipFile
 
 APP = Path(__file__).resolve().parent
+APP_VERSION = json.loads((APP / "package.json").read_text(encoding="utf-8"))["version"]
 BULKREFS = APP / "bulkrefs"
 sys.path.insert(0, str(BULKREFS / "src"))
 
@@ -340,7 +341,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
         if path == "/api/health":
-            self.send_json(200, {"status": "ok"})
+            self.send_json(200, {"status": "ok", "version": APP_VERSION})
             return
         if not self.allowed():
             return
@@ -374,6 +375,8 @@ class Handler(BaseHTTPRequestHandler):
         if download:
             self.send_header("Content-Disposition", f'attachment; filename="{download}"')
             self.send_header("Cache-Control", "no-store")
+        elif content_type == CONTENT_TYPES[".html"]:
+            self.send_header("Cache-Control", "no-cache")
         self.end_headers()
         try:
             shutil.copyfileobj(stream, self.wfile)

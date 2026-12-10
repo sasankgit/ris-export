@@ -30,9 +30,9 @@ Use this folder as the root of a service with Node.js at build time and Python a
 - **Start command:** `npm start`
 - **Environment variable:** Set `BULKREFS_PUBLIC_ORIGIN` to the browser address, such as `https://references.example.org`, without a path.
 
-The runtime needs the built `dist/`, `server.py`, and bundled `bulkrefs/`. It serves the frontend and `/api` together. With the public origin set, the server listens on all interfaces. It uses the host’s `PORT` when provided, with 8765 as the default. A reverse proxy can forward requests to a local-only server started with `python server.py --serve --host 127.0.0.1`. Keep the public origin set and forward both page and API requests.
+The runtime needs the built `dist/`, `server.py`, `package.json`, and bundled `bulkrefs/`. It serves the frontend and `/api` together. With the public origin set, the server listens on all interfaces. It uses the host’s `PORT` when provided, with 8765 as the default. A reverse proxy can forward requests to a local-only server started with `python server.py --serve --host 127.0.0.1`. Keep the public origin set and forward both page and API requests.
 
-To check a deployment, open `/api/health` on the app’s address. A working backend returns `{"status": "ok"}`. If you see the frontend or a 404, the URL is serving static files or forwarding only the page. Static hosting of `dist/` can display the interface. Processing requires the Python service on the same address.
+To check a deployment, compare the version in the top bar with the version at `/api/health` on the same address. A working backend returns JSON such as `{"status":"ok","version":"0.2.0"}`. If the versions differ, rebuild and redeploy both from the same release. If the health URL returns a web page or a 404, check that the deployment routes `/api` to the Python service.
 
 ## Prepare an import
 
