@@ -5,7 +5,11 @@ import { setTimeout } from 'node:timers/promises'
 const root = fileURLToPath(new URL('.', import.meta.url))
 const vite = fileURLToPath(new URL('./node_modules/vite/bin/vite.js', import.meta.url))
 const port = process.env.BULKREFS_API_PORT || '8765'
-const server = spawn(process.env.PYTHON || 'python', ['server.py'], { cwd: root, stdio: 'inherit' })
+const server = spawn(process.env.PYTHON || 'python', ['server.py', '--port', port], {
+  cwd: root,
+  stdio: 'inherit',
+  env: { ...process.env, BULKREFS_PUBLIC_ORIGIN: '' },
+})
 let client
 let closing = false
 

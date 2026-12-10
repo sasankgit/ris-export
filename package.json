@@ -8,7 +8,7 @@
     "start": "python server.py --serve",
     "build": "vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "npm start"
   },
   "dependencies": {
     "react": "^19.3.1",

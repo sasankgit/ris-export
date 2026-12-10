@@ -7,6 +7,10 @@ const MAX_FILES = 32
 const MAX_BYTES = 95 * 1024 * 1024
 const SUPPORT = 'https://support.covidence.org/help/study-imports'
 const number = new Intl.NumberFormat()
+const local = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
+const serverUnavailable = local
+  ? 'The processing server is unreachable. From the app folder, run npm run dev or npm start and open the URL it prints.'
+  : 'This deployment could not reach the processing server. Serve the whole app with npm start and route /api to the same service.'
 
 function size(bytes) {
   if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MiB'
@@ -192,7 +196,7 @@ function App() {
       try {
         payload = await response.json()
       } catch {
-        throw new Error('The local processing server is unavailable. Restart the app and try again.')
+        throw new Error(response.status === 413 ? 'The hosting service rejected this upload as too large.' : serverUnavailable)
       }
       if (!response.ok) throw new Error(payload.error || 'The batch could not be created.')
       if (result) discardResult(result.id)
@@ -203,7 +207,7 @@ function App() {
         heading?.scrollIntoView({ block: 'nearest' })
       })
     } catch (err) {
-      setError(err instanceof TypeError ? 'Could not reach the local server. Restart the app and try again.' : err.message)
+      setError(err instanceof TypeError ? serverUnavailable : err.message)
     } finally {
       setBusy(false)
     }
@@ -288,7 +292,7 @@ function App() {
             </div>
           </aside>
         </div>
-        <footer className="footer"><span>Reference Intake</span><span>Files are processed on this computer.</span></footer>
+        <footer className="footer"><span>Reference Intake</span><span>{local ? 'Files are processed on this computer.' : 'Files are processed by this app’s hosting service.'}</span></footer>
       </main>
     </>
   )

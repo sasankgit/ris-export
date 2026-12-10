@@ -1,4 +1,4 @@
-"""Loopback-only Covidence batch builder and optional frontend server."""
+"""Covidence batch builder and optional same-origin frontend server."""
 from __future__ import annotations
 
 import argparse
@@ -263,17 +263,25 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def allowed(self):
+        is_api = urlsplit(self.path).path.startswith("/api/")
+        public_origin = self.server.public_origin
+        public_host = urlsplit(public_origin).hostname if public_origin else None
         try:
             host = urlsplit("//" + self.headers.get("Host", "")).hostname
             origin = self.headers.get("Origin")
-            valid_origin = not origin or (
-                urlsplit(origin).scheme == "http" and urlsplit(origin).hostname in LOOPBACK
-            )
+            if public_origin:
+                valid_host = host == public_host or host in LOOPBACK
+                valid_origin = not origin or origin.casefold() == public_origin
+            else:
+                valid_host = host in LOOPBACK
+                valid_origin = not origin or (
+                    urlsplit(origin).scheme == "http" and urlsplit(origin).hostname in LOOPBACK
+                )
         except ValueError:
+            valid_host = False
             valid_origin = False
-            host = None
-        if host not in LOOPBACK or not valid_origin or self.headers.get("Sec-Fetch-Site") == "cross-site":
-            self.send_json(403, {"error": "This tool is available only from the local app."})
+        if not valid_host or (is_api and (not valid_origin or self.headers.get("Sec-Fetch-Site") == "cross-site")):
+            self.send_json(403, {"error": "Open the app from its configured address to process files."})
             return False
         return True
 
@@ -330,11 +338,11 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        if not self.allowed():
-            return
         path = urlsplit(self.path).path
         if path == "/api/health":
             self.send_json(200, {"status": "ok"})
+            return
+        if not self.allowed():
             return
         match = re.fullmatch(r"/api/batches/([0-9a-f]{32})/([a-zA-Z0-9_.-]{1,240})", path)
         if match and re.fullmatch(r"covidence_.*\.ris|covidence-import\.zip", match[2]):
@@ -375,18 +383,33 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=int(os.environ.get("BULKREFS_API_PORT", "8765")))
+    parser.add_argument("--port", type=int, default=os.environ.get("PORT") or os.environ.get("BULKREFS_API_PORT", "8765"))
+    parser.add_argument("--host", help="bind address; defaults to loopback unless a public origin is configured")
     parser.add_argument("--serve", action="store_true", help="also serve the built React app")
     args = parser.parse_args()
+    public_origin = os.environ.get("BULKREFS_PUBLIC_ORIGIN", "").strip().rstrip("/").casefold()
+    if public_origin:
+        try:
+            parsed = urlsplit(public_origin)
+            if (parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username
+                    or parsed.password or parsed.path or parsed.query or parsed.fragment
+                    or parsed.port == 0 or any(char.isspace() for char in public_origin)):
+                raise ValueError
+        except ValueError:
+            parser.error("Set BULKREFS_PUBLIC_ORIGIN to the public app address, for example https://references.example.org.")
+    host = args.host or ("0.0.0.0" if public_origin else "127.0.0.1")
+    if host not in LOOPBACK and not public_origin:
+        parser.error("Set BULKREFS_PUBLIC_ORIGIN before binding to a non-local address.")
     if args.serve and not (APP / "dist" / "index.html").is_file():
         parser.error("Run npm run build before starting the built app.")
     logging.basicConfig(level=logging.INFO)
     with tempfile.TemporaryDirectory(prefix="covidence-batches-") as tmp:
-        with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as httpd:
+        with ThreadingHTTPServer((host, args.port), Handler) as httpd:
             httpd.batches = Batches(Path(tmp))
             httpd.processing = threading.BoundedSemaphore(1)
             httpd.serve_dist = args.serve
-            print(f"Covidence import tool listening on http://127.0.0.1:{httpd.server_port}", flush=True)
+            httpd.public_origin = public_origin
+            print(f"Covidence import tool listening on http://{host}:{httpd.server_port}", flush=True)
             try:
                 httpd.serve_forever()
             except KeyboardInterrupt:

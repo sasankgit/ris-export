@@ -1,6 +1,6 @@
 # Reference Intake for Covidence
 
-Prepare citation exports for title and abstract screening in Covidence. The React interface runs with the task’s Python `bulkrefs` engine. Files are processed on the same computer as the app.
+Prepare citation exports for title and abstract screening in Covidence. The React interface and Python `bulkrefs` engine run as one app. Files are processed by the machine running the Python server.
 
 ## Start the app
 
@@ -22,7 +22,17 @@ npm start
 
 Open http://127.0.0.1:8765. Both commands bind to the local computer.
 
-Use this whole folder as the deployment root. Build the frontend with Node.js, then run the Python server with the built `dist/`, `server.py`, and bundled `bulkrefs/` in place. The Python server serves the frontend and the `/api` routes together. A static host serving only `dist/` cannot process imports.
+## Host the app
+
+Use this folder as the root of a service with Node.js at build time and Python at runtime.
+
+- **Build command:** `npm ci && npm run build`
+- **Start command:** `npm start`
+- **Environment variable:** Set `BULKREFS_PUBLIC_ORIGIN` to the browser address, such as `https://references.example.org`, without a path.
+
+The runtime needs the built `dist/`, `server.py`, and bundled `bulkrefs/`. It serves the frontend and `/api` together. With the public origin set, the server listens on all interfaces. It uses the host’s `PORT` when provided, with 8765 as the default. A reverse proxy can forward requests to a local-only server started with `python server.py --serve --host 127.0.0.1`. Keep the public origin set and forward both page and API requests.
+
+To check a deployment, open `/api/health` on the app’s address. A working backend returns `{"status": "ok"}`. If you see the frontend or a 404, the URL is serving static files or forwarding only the page. Static hosting of `dist/` can display the interface. Processing requires the Python service on the same address.
 
 ## Prepare an import
 
