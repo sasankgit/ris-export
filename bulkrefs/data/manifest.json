@@ -1,0 +1,14 @@
+{
+  "inputs": [
+    {"path": "scopus_sample.csv", "database": "Scopus", "search_date": "2026-12-10",
+     "query": "TITLE-ABS-KEY(SYNTHETIC EXAMPLE QUERY) AND PUBYEAR > 2009", "reported_hits": 4},
+    {"path": "wos_sample.txt", "database": "Web of Science", "search_date": "2026-12-10",
+     "query": "TS=(SYNTHETIC EXAMPLE QUERY)", "reported_hits": 3},
+    {"path": "eric_sample.ris", "database": "ERIC", "search_date": "2026-12-10",
+     "query": "SYNTHETIC EXAMPLE QUERY", "reported_hits": 2},
+    {"path": "acm_sample.bib", "database": "ACM Digital Library", "search_date": "2026-12-10",
+     "query": "SYNTHETIC EXAMPLE QUERY", "reported_hits": 5},
+    {"path": "pubmed_sample.nbib", "database": "PubMed", "search_date": "2026-12-10",
+     "query": "SYNTHETIC EXAMPLE QUERY"}
+  ]
+}
