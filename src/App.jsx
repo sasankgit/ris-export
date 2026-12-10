@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { strFromU8, unzipSync } from 'fflate'
 import { version } from '../package.json'
 import './App.css'
 
@@ -11,12 +12,33 @@ const number = new Intl.NumberFormat()
 const local = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
 const serverUnavailable = local
   ? 'The processing server is unreachable. From the app folder, run npm run dev or npm start and open the URL it prints.'
-  : 'This deployment could not reach the processing server. Serve the whole app with npm start and route /api to the same service.'
+  : 'This deployment could not reach the processing server. Check /api/health on this domain.'
 
 function size(bytes) {
   if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MiB'
   if (bytes >= 1024) return (bytes / 1024).toFixed(1) + ' KiB'
   return bytes + ' B'
+}
+
+async function unpackBundle(response) {
+  const archive = await response.blob()
+  const entries = unzipSync(new Uint8Array(await archive.arrayBuffer()), {
+    filter: ({ name }) => name === 'batch_summary.json' || /^covidence_import\/[^/]+\.ris$/.test(name),
+  })
+  if (!entries['batch_summary.json']) throw new Error('The server returned a ZIP without batch results.')
+  const result = JSON.parse(strFromU8(entries['batch_summary.json']))
+  const files = result.files.map((file) => {
+    const bytes = entries['covidence_import/' + file.name]
+    if (!bytes) throw new Error('The server returned a ZIP with a missing RIS file.')
+    return [file.name, bytes]
+  })
+  return {
+    ...result,
+    zipUrl: URL.createObjectURL(archive),
+    fileUrls: Object.fromEntries(files.map(([name, bytes]) => [
+      name, URL.createObjectURL(new Blob([bytes], { type: 'application/x-research-info-systems' })),
+    ])),
+  }
 }
 
 function inferSource(name) {
@@ -98,13 +120,13 @@ function BatchResult({ result, onClear }) {
       )}
       <div className="download-head">
         <div><h3>RIS files</h3><p>Upload each file separately in Covidence.</p></div>
-        <a className="button secondary" href={url + 'covidence-import.zip'} download><Glyph name="download" /> Download ZIP</a>
+        <a className="button secondary" href={result.zipUrl || url + 'covidence-import.zip'} download="covidence-import.zip"><Glyph name="download" /> Download ZIP</a>
       </div>
       <ul className="downloads">
         {files.map((file) => <li key={file.name}>
           <span className="file-mark"><Glyph name="file" /></span>
           <div className="file-name"><strong>{file.name}</strong><span>{file.source} · {number.format(file.records)} references · {size(file.bytes)}</span></div>
-          <a className="button small-button" aria-label={'Download ' + file.name} href={url + encodeURIComponent(file.name)} download>Download RIS <span aria-hidden="true">↓</span></a>
+          <a className="button small-button" aria-label={'Download ' + file.name} href={result.fileUrls?.[file.name] || url + encodeURIComponent(file.name)} download={file.name}>Download RIS <span aria-hidden="true">↓</span></a>
         </li>)}
       </ul>
       <details className="source-summary">
@@ -118,7 +140,7 @@ function BatchResult({ result, onClear }) {
           </table>
         </div>
       </details>
-      <p className="record-note">The ZIP includes all RIS files, the search and deduplication logs, and PRISMA counts. Downloads expire after 30 minutes.</p>
+      <p className="record-note">The ZIP includes all RIS files, the search and deduplication logs, and PRISMA counts. {result.zipUrl ? 'Download your files before closing or reloading this page.' : 'Downloads expire after 30 minutes.'}</p>
     </section>
   )
 }
@@ -170,9 +192,13 @@ function App() {
     })
   }
 
-  function discardResult(id) {
-    // Failed cleanup is recovered by batch expiry on the local server.
-    void fetch('/api/batches/' + id, { method: 'DELETE' }).catch(() => {})
+  function discardResult(batch) {
+    if (batch.zipUrl) {
+      for (const url of [batch.zipUrl, ...Object.values(batch.fileUrls)]) URL.revokeObjectURL(url)
+    } else {
+      // Failed cleanup is recovered by batch expiry on the local server.
+      void fetch('/api/batches/' + batch.id, { method: 'DELETE' }).catch(() => {})
+    }
   }
 
   async function build(sample) {
@@ -192,17 +218,21 @@ function App() {
           database, query, searchDate, reportedHits: reportedHits === '' ? null : Number(reportedHits),
         }))))
       }
-      const response = await fetch(sample ? '/api/sample' : '/api/batches', { method: 'POST', body: data })
+      const response = await fetch(sample ? '/api/batches?sample=1' : '/api/batches', { method: 'POST', body: data })
       let payload
-      try {
-        payload = await response.json()
-      } catch {
-        if (response.status === 413) throw new Error('The hosting service rejected this upload as too large.')
-        const reply = response.headers.get('content-type')?.includes('text/html') ? 'a web page' : 'an unexpected response'
-        throw new Error(serverUnavailable + ' The upload endpoint returned ' + reply + ' (HTTP ' + response.status + ').')
+      if (response.ok && response.headers.get('content-type')?.includes('application/zip')) {
+        payload = await unpackBundle(response)
+      } else {
+        try {
+          payload = await response.json()
+        } catch {
+          if (response.status === 413) throw new Error('The hosting service rejected this upload as too large.')
+          const reply = response.headers.get('content-type')?.includes('text/html') ? 'a web page' : 'an unexpected response'
+          throw new Error(serverUnavailable + ' The upload endpoint returned ' + reply + ' (HTTP ' + response.status + ').')
+        }
       }
       if (!response.ok) throw new Error(payload.error || 'The batch could not be created.')
-      if (result) discardResult(result.id)
+      if (result) discardResult(result)
       setResult(payload)
       requestAnimationFrame(() => {
         const heading = document.getElementById('results-heading')
@@ -283,7 +313,7 @@ function App() {
               </div>
               <span className="screen-reader" role="status">{busy ? 'Merging exports and preparing downloads.' : ''}</span>
             </form>
-            {result && <BatchResult result={result} onClear={() => { discardResult(result.id); setResult(null) }} />}
+            {result && <BatchResult result={result} onClear={() => { discardResult(result); setResult(null) }} />}
           </div>
           <aside className="sidebar">
             <h2>Import workflow</h2>

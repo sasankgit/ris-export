@@ -1,7 +1,7 @@
 {
   "name": "covidence-bulkimport",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "node dev.mjs",
@@ -11,6 +11,7 @@
     "preview": "npm start"
   },
   "dependencies": {
+    "fflate": "0.8.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/*.py": {
+      "includeFiles": "{server.py,package.json,bulkrefs/src/**,bulkrefs/data/**}"
+    }
+  }
+}

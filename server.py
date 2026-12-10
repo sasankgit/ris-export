@@ -127,6 +127,19 @@ def upload_specs(content_type, payload, directory):
     return specs
 
 
+def read_upload(handler, directory, max_bytes):
+    try:
+        length = int(handler.headers.get("Content-Length", "0"))
+    except ValueError as error:
+        raise BadRequest("Invalid upload length.") from error
+    if not 0 < length <= max_bytes:
+        raise BadRequest("The upload is empty or exceeds this deployment’s request limit.")
+    payload = handler.rfile.read(length)
+    if len(payload) != length:
+        raise BadRequest("The upload ended before all files arrived.")
+    return upload_specs(handler.headers.get("Content-Type", ""), payload, directory)
+
+
 def protect_spreadsheet_cells(path):
     """Keep CSV logs safe to open when an imported value resembles a formula."""
     with path.open(encoding="utf-8", newline="") as stream:
@@ -289,29 +302,22 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed():
             return
-        route = urlsplit(self.path).path
+        target = urlsplit(self.path)
+        route = target.path
         if route not in {"/api/batches", "/api/sample"}:
             self.send_json(404, {"error": "Unknown endpoint."})
             return
+        sample = route == "/api/sample" or target.query == "sample=1"
         try:
             if not self.server.processing.acquire(blocking=False):
                 self.send_json(503, {"error": "A batch is already processing. Try again when it finishes."})
                 return
             try:
                 with self.server.batches.create() as (key, directory):
-                    if route == "/api/sample":
+                    if sample:
                         specs = load_specs(str(BULKREFS / "data" / "manifest.json"), [])
                     else:
-                        try:
-                            length = int(self.headers.get("Content-Length", "0"))
-                        except ValueError as error:
-                            raise BadRequest("Invalid upload length.") from error
-                        if not 0 < length <= MAX_UPLOAD:
-                            raise BadRequest("Choose files with a combined size under 96 MiB.")
-                        payload = self.rfile.read(length)
-                        if len(payload) != length:
-                            raise BadRequest("The upload ended before all files arrived.")
-                        specs = upload_specs(self.headers.get("Content-Type", ""), payload, directory)
+                        specs = read_upload(self, directory, MAX_UPLOAD)
                     summary = build_batch(specs, directory)
             finally:
                 self.server.processing.release()
@@ -325,7 +331,7 @@ class Handler(BaseHTTPRequestHandler):
             log.exception("Batch creation failed")
             self.send_json(500, {"error": "The batch could not be built. Check the local server log."})
             return
-        self.send_json(201, {"id": key, "sample": route == "/api/sample", **summary})
+        self.send_json(201, {"id": key, "sample": sample, **summary})
 
     def do_DELETE(self):
         if not self.allowed():
